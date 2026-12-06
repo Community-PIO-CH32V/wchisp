@@ -26,6 +26,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+# the release job uploads assets with GITHUB_TOKEN, which is read-only by
+# default in this fork
+permissions:
+  contents: write
+
 env:
   CARGO_TERM_COLOR: always
 
