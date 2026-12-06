@@ -54,6 +54,12 @@ jobs:
             os: macos-latest
             artifact: macos-arm64
             ext: ""
+          # Intel Macs: dropped upstream when GitHub retired macos-13; macos-15-intel
+          # builds natively, so the tests and --help still run
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            artifact: macos-x64
+            ext: ""
 
     steps:
       - uses: actions/checkout@v4
