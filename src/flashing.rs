@@ -309,6 +309,68 @@ impl<'a> Flashing<'a> {
         Ok(())
     }
 
+    /// Whether the chip splits one memory block between code flash and SRAM
+    /// (SRAM_CODE_MODE in its user option bytes).
+    pub fn has_rom_ram_split(&self) -> bool {
+        self.chip
+            .config_registers
+            .iter()
+            .any(|reg| reg.fields.iter().any(|field| field.name == "SRAM_CODE_MODE"))
+    }
+
+    /// The code flash/SRAM split as mode 0 to 3, USER[7:6] of the option
+    /// bytes, numbered like the WCH-Link's (wlink rom-ram-split).
+    pub fn rom_ram_split(&mut self) -> Result<u8> {
+        anyhow::ensure!(
+            self.has_rom_ram_split(),
+            "{} has no code flash/SRAM split",
+            self.chip.name
+        );
+        let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
+        let resp = self.transport.transfer(read_conf)?;
+        anyhow::ensure!(resp.is_ok(), "read_config failed");
+        // RDPR, nRDPR, USER, nUSER, ...
+        Ok(resp.payload()[2 + 2] >> 6)
+    }
+
+    /// Set the code flash/SRAM split (mode 0 to 3), keeping the other option
+    /// bytes. As the WCH-Link does, USER bit 5 is set: the 110b mode of newer
+    /// CH32V30x lots is not one of these modes. The new split takes effect
+    /// after the next reset (e.g. the one at the end of `flash`); the chip is
+    /// not reset here, so that it stays in the bootloader.
+    pub fn set_rom_ram_split(&mut self, mode: u8) -> Result<()> {
+        anyhow::ensure!(mode <= 3, "Invalid code flash/SRAM split mode {mode}, must be 0 to 3");
+        anyhow::ensure!(
+            self.has_rom_ram_split(),
+            "{} has no code flash/SRAM split",
+            self.chip.name
+        );
+        let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
+        let resp = self.transport.transfer(read_conf)?;
+        anyhow::ensure!(resp.is_ok(), "read_config failed");
+
+        let mut config = resp.payload()[2..14].to_vec(); // 3 x u32
+        let current = config[2] >> 6;
+        if current == mode {
+            log::info!("Code flash/SRAM split is already mode {mode}");
+            return Ok(());
+        }
+        config[2] = (config[2] & 0x1f) | 0x20 | (mode << 6);
+        config[3] = !config[2];
+
+        log::info!("Set code flash/SRAM split from mode {current} to mode {mode}");
+        let write_conf = Command::write_config(CFG_MASK_RDPR_USER_DATA_WPR, config);
+        let resp = self.transport.transfer(write_conf)?;
+        anyhow::ensure!(resp.is_ok(), "write_config failed");
+
+        let now = self.rom_ram_split()?;
+        anyhow::ensure!(
+            now == mode,
+            "Code flash/SRAM split is mode {now} after setting mode {mode}"
+        );
+        Ok(())
+    }
+
     pub fn enable_debug(&mut self) -> Result<()> {
         let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
         let resp = self.transport.transfer(read_conf)?;

@@ -107,6 +107,15 @@ enum ConfigCommands {
     },
     /// Unprotect code flash
     Unprotect {},
+    /// Show or set the code flash/SRAM split (CH32V20x, CH32V30x, CH32V317)
+    RomRamSplit {
+        /// New split mode, 0 to 3 (USER[7:6] of the option bytes, numbered
+        /// like `wlink rom-ram-split`; the sizes of each mode depend on the
+        /// chip). Without it, print the current mode. A new mode takes effect
+        /// after the next reset, e.g. the one at the end of `flash`.
+        #[arg(value_parser = clap::value_parser!(u8).range(0..=3))]
+        mode: Option<u8>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -364,6 +373,12 @@ fn main() -> Result<()> {
                 }
                 Some(ConfigCommands::Unprotect {}) => {
                     flashing.unprotect(true)?;
+                }
+                Some(ConfigCommands::RomRamSplit { mode: None }) => {
+                    println!("{}", flashing.rom_ram_split()?);
+                }
+                Some(ConfigCommands::RomRamSplit { mode: Some(mode) }) => {
+                    flashing.set_rom_ram_split(*mode)?;
                 }
             }
         }
