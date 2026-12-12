@@ -31,7 +31,11 @@ config_registers:
   - offset: 0x08
     name: USER_CFG
     description: User config register
-    reset: 0x4FFF0F4D
+    # CH592/CH591 datasheet V1.7, table 2-3: CFG_RESET_EN=0, CFG_DEBUG_EN=1,
+    # CFG_BOOT_EN=1, CFG_ROM_READ=1, VALID_SIG=0100b. (0x4FFF0F4D, used
+    # before, is valid but has the debug interface off, the reset pin on and
+    # readout disabled.)
+    reset: 0x4FFF0FD5
     enable_debug: 0x4FFF0FDD
     type: u32
     fields:
