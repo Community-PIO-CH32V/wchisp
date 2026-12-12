@@ -36,7 +36,11 @@ config_registers:
     # Enable 2-wire debug
     # reset: 0xd73f0f4d
     # See-also: #26
-    reset: 0xd50fff4f # WeActStudio default
+    # CH585/CH584 datasheet V1.6, table 2-3: CFG_DEBUG_EN=1, CFG_RESET_EN=0,
+    # CFG_IWDG_EN=0, CFG_BOOT_EN=1, CFG_ROM_READ=1, VALID_SIG=0100b.
+    # (The value used before, 0xd50fff4f, was this one in reversed byte order,
+    # as `config info` prints the raw bytes: its VALID_SIG 0xd is invalid.)
+    reset: 0x4FFF0FD5
     enable_debug: 0x4fff0fdd # CFG_DEBUG_EN=1 | CFG_RESET_EN=1 | CFG_ROM_READ=1
     type: u32
     fields:
@@ -58,7 +62,11 @@ config_registers:
           0: Disable
           1: Enable
       - bit_range: [5, 5]
-        name: RESERVED
+        name: CFG_IWDG_EN
+        description: "Independent watchdog enable (CH584/CH585 datasheet)"
+        explanation:
+          0: Disable
+          1: Enable
       - bit_range: [6, 6]
         name: CFG_BOOT_EN
         description: "Bootloader enable"

@@ -371,6 +371,74 @@ impl<'a> Flashing<'a> {
         Ok(())
     }
 
+    /// Write the config registers: `value` holds them as the bytes that
+    /// `config info` prints ("Current config registers", e.g. 12 bytes for
+    /// three u32 registers), from the first one on; bytes beyond it are kept.
+    /// Fields named VALID_SIG must keep their "Valid" value (CH5xx), so that a
+    /// typo cannot write a configuration the chip treats as invalid. The
+    /// registers are read back and compared.
+    pub fn set_config(&mut self, value: &[u8]) -> Result<()> {
+        let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
+        let resp = self.transport.transfer(read_conf)?;
+        anyhow::ensure!(resp.is_ok(), "read_config failed");
+        let mut raw = resp.payload()[2..].to_vec();
+        let regs_len = self
+            .chip
+            .config_registers
+            .iter()
+            .map(|r| r.offset + 4)
+            .max()
+            .unwrap_or(0);
+        anyhow::ensure!(
+            !value.is_empty() && value.len() <= regs_len.min(raw.len()),
+            "{} has {} bytes of config registers, got {}",
+            self.chip.name,
+            regs_len,
+            value.len()
+        );
+        log::info!("Current config registers: {}", hex::encode(&raw));
+        raw[..value.len()].copy_from_slice(value);
+
+        for reg in &self.chip.config_registers {
+            for field in reg.fields.iter().filter(|f| f.name == "VALID_SIG") {
+                let Some(valid) = field
+                    .explanation
+                    .iter()
+                    .find(|(_, v)| v.eq_ignore_ascii_case("valid"))
+                    .and_then(|(k, _)| parse_number(k))
+                else {
+                    continue;
+                };
+                let word: u32 = raw.pread_with(reg.offset, scroll::LE)?;
+                let (hi, lo) = (field.bit_range[0], field.bit_range[1]);
+                let bits = (word >> lo) & ((1u64 << (hi - lo + 1)) - 1) as u32;
+                anyhow::ensure!(
+                    bits == valid,
+                    "{} {} would be 0x{bits:x}, it must be 0x{valid:x} (valid)",
+                    reg.name,
+                    field.name
+                );
+            }
+        }
+
+        log::info!("New config registers:     {}", hex::encode(&raw));
+        let write_conf = Command::write_config(CFG_MASK_RDPR_USER_DATA_WPR, raw.clone());
+        let resp = self.transport.transfer(write_conf)?;
+        anyhow::ensure!(resp.is_ok(), "write_config failed");
+
+        let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
+        let resp = self.transport.transfer(read_conf)?;
+        anyhow::ensure!(resp.is_ok(), "read_config failed");
+        let now = &resp.payload()[2..2 + value.len()];
+        anyhow::ensure!(
+            now == value,
+            "config registers read back as {}, not {}",
+            hex::encode(now),
+            hex::encode(value)
+        );
+        Ok(())
+    }
+
     pub fn enable_debug(&mut self) -> Result<()> {
         let read_conf = Command::read_config(CFG_MASK_RDPR_USER_DATA_WPR);
         let resp = self.transport.transfer(read_conf)?;

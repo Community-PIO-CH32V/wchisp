@@ -99,9 +99,10 @@ enum ConfigCommands {
     EnableDebug {},
     /// Disable SWD mode(simulation mode)
     DisableDebug {},
-    /// Set config register to new value
+    /// Set the config registers to the bytes `config info` prints as
+    /// "Current config registers" (from the first register on)
     Set {
-        /// New value of the config register
+        /// New value of the config registers, as hex bytes
         #[arg(value_name = "HEX")]
         value: String,
     },
@@ -367,9 +368,13 @@ fn main() -> Result<()> {
                     log::info!("Debug mode disabled");
                 }
                 Some(ConfigCommands::Set { value }) => {
-                    // flashing.write_config(value)?;
-                    log::info!("setting cfg value {}", value);
-                    unimplemented!()
+                    let hex_str = value.trim().trim_start_matches("0x").replace(['_', ' '], "");
+                    let bytes = hex::decode(&hex_str).map_err(|e| {
+                        anyhow::anyhow!("config set: {value} is not a hex byte string: {e}")
+                    })?;
+                    flashing.set_config(&bytes)?;
+                    log::info!("Config registers written");
+                    flashing.dump_config()?;
                 }
                 Some(ConfigCommands::Unprotect {}) => {
                     flashing.unprotect(true)?;
