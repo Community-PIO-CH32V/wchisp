@@ -102,8 +102,11 @@ config_registers_ch570_ch572: &config_registers_ch570_ch572
   - offset: 0x08
     name: USER_CFG
     description: User config register
-    # new chip has 0x00400000
-    reset: 0x40FF0040
+    # CH572/CH570 datasheet V1.1, table 2-3: CFG_RESET_EN=0, CFG_RST_PIN_EN=0,
+    # CFG_IWDG_EN=0, CFG_BOOT_EN=1, CFG_ROM_READ=0x3A (readout enabled),
+    # VALID_SIG=0100b. The value used before, 0x40FF0040, set CFG_ROM_READ to
+    # 0xFF, which is read protection.
+    reset: 0x403A0040
     type: u32
     fields:
       - bit_range: [2, 0]
