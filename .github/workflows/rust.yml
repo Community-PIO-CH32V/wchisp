@@ -19,8 +19,6 @@ on:
   workflow_dispatch:
   release:
     types: [created]
-  schedule:
-    - cron: "0 14 * * *" # Daily at 2 PM UTC
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
